@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Centro Automotriz - Gestión</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        .alerta-mantenimiento { border-left: 5px solid red; background-color: #ffe6e6; }
+        .loading { opacity: 0.6; pointer-events: none; }
+    </style>
+</head>
+<body class="bg-light">
+
+<div class="container mt-4">
+    <h1 class="text-center mb-4">🚗 Gestión de Centro Automotriz</h1>
+
+    <% if (alertas && alertas.length > 0) { %>
+        <div class="alert alert-danger" role="alert">
+            <h4 class="alert-heading">⚠️ ALERTAS DE MANTENIMIENTO</h4>
+            <ul>
+                <% alertas.forEach(a => { %>
+                    <li><strong><%= a.placa %></strong> (<%= a.cliente %>) - Fecha: <%= a.fecha_mantenimiento %></li>
+                <% }) %>
+            </ul>
+        </div>
+    <% } %>
+
+    <div class="row">
+        <div class="col-md-4">
+            <div class="card shadow">
+                <div class="card-header bg-primary text-white">Ingresar Vehículo</div>
+                <div class="card-body">
+                    <form id="formIngreso" action="/ingresar-auto" method="POST">
+                        
+                        <!-- CLIENTE -->
+                        <h6>Datos del Cliente</h6>
+                        <input type="text" id="cedula" class="form-control mb-2" placeholder="Cédula" required>
+                        <input type="text" id="nombre" class="form-control mb-2" placeholder="Nombre Completo" required>
+                        <input type="tel" id="telefono" class="form-control mb-2" placeholder="Celular" required>
+                        <button type="button" id="btnVerificarCliente" class="btn btn-sm btn-outline-secondary mb-3 w-100">
+                            1️⃣ Verificar / Guardar Cliente
+                        </button>
+                        <input type="hidden" id="clienteId" name="clienteId">
+                        <div id="msgCliente" class="small mb-2 fw-bold"></div>
+
+                        <!-- AUTO -->
+                        <h6>Datos del Auto</h6>
+                        <input type="text" id="marca" class="form-control mb-2" placeholder="Marca (Ej: Toyota)" required>
+                        <input type="hidden" id="marcaId" name="marcaId">
+                        <div id="msgMarca" class="small mb-2 fw-bold"></div>
+                        <input type="text" name="modelo" class="form-control mb-2" placeholder="Modelo" required>
+                        <input type="text" name="placa" class="form-control mb-2" placeholder="Placa" required>
+                        <input type="text" name="color" class="form-control mb-2" placeholder="Color (Opcional)">
+                        <input type="number" name="anio" class="form-control mb-2" placeholder="Año (Opcional)">
+                        
+                        <!-- SERVICIO -->
+                        <h6>Servicio</h6>
+                        <textarea name="descripcion" class="form-control mb-2" placeholder="Descripción del problema"></textarea>
+                        <label>Próximo Mantenimiento:</label>
+                        <input type="date" name="fechaMantenimiento" class="form-control mb-3" required>
+
+                        <button type="submit" id="btnSubmit" class="btn btn-success w-100" disabled>
+                            2️⃣ Ingresar al Taller
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-8">
+            <div class="card shadow">
+                <div class="card-header bg-dark text-white">Estado del Taller</div>
+                <div class="card-body">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>Placa</th>
+                                <th>Cliente</th>
+                                <th>Estado</th>
+                                <th>Inicio</th>
+                                <th>Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <% if (ordenes && ordenes.length > 0) { 
+                                ordenes.forEach(o => { %>
+                                <tr class="<%= (new Date(o.fecha_mantenimiento) <= new Date() && o.estado !== 'Finalizado') ? 'alerta-mantenimiento' : '' %>">
+                                    <td><strong><%= o.placa %></strong><br><small><%= o.marca %></small></td>
+                                    <td><%= o.cliente %><br><small><%= o.descripcion %></small></td>
+                                    <td>
+                                        <span class="badge <%= o.estado === 'Finalizado' ? 'bg-success' : (o.estado === 'En Proceso' ? 'bg-warning' : 'bg-info') %>">
+                                            <%= o.estado %>
+                                        </span>
+                                    </td>
+                                    <td><small><%= o.fecha_ingreso %></small></td>
+                                    <td>
+                                        <form action="/actualizar-estado/<%= o.id %>" method="POST" class="d-inline">
+                                            <% if(o.estado === 'Ingresado') { %>
+                                                <button name="estado" value="En Proceso" class="btn btn-sm btn-warning">Iniciar</button>
+                                            <% } else if (o.estado === 'En Proceso') { %>
+                                                <button name="estado" value="Finalizado" class="btn btn-sm btn-success">Finalizar</button>
+                                            <% } else { %>
+                                                <span class="text-muted">OK</span>
+                                            <% } %>
+                                        </form>
+                                    </td>
+                                </tr>
+                            <% }); } else { %>
+                                <tr><td colspan="5" class="text-center">No hay vehículos en taller</td></tr>
+                            <% } %>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const btnVerificar = document.getElementById('btnVerificarCliente');
+    const btnSubmit = document.getElementById('btnSubmit');
+    const inputClienteId = document.getElementById('clienteId');
+    const inputMarcaId = document.getElementById('marcaId');
+    const msgCliente = document.getElementById('msgCliente');
+    const msgMarca = document.getElementById('msgMarca');
+    const formIngreso = document.getElementById('formIngreso');
+
+    let clienteValido = false;
+    let marcaValida = false;
+
+    // 1. Verificar Cliente
+    btnVerificar.addEventListener('click', async () => {
+        const cedula = document.getElementById('cedula').value.trim();
+        const nombre = document.getElementById('nombre').value.trim();
+        const telefono = document.getElementById('telefono').value.trim();
+
+        if(!cedula || !nombre) {
+            msgCliente.className = 'small mb-2 fw-bold text-danger';
+            msgCliente.textContent = '❌Ingrese cédula y nombre';
+            return;
+        }
+
+        btnVerificar.classList.add('loading');
+        btnVerificar.textContent = '⏳ Procesando...';
+        
+        try {
+            console.log('📤 Enviando cliente:', { cedula, nombre, telefono });
+            
+            const res = await fetch('/api/clientes', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ cedula, nombre, telefono })
+            });
+            
+            const data = await res.json();
+            console.log('📥 Respuesta cliente:', data);
+            
+            if(data.success || data.existe !== undefined) {
+                const id = data.cliente ? data.cliente.id : (data.data ? data.data.id : null);
+                inputClienteId.value = id;
+                clienteValido = true;
+                
+                msgCliente.className = 'small mb-2 fw-bold text-success';
+                msgCliente.textContent = '✓ Cliente listo (ID: ' + id + ')';
+                validarFormulario();
+            } else {
+                msgCliente.className = 'small mb-2 fw-bold text-danger';
+                msgCliente.textContent = '❌ Error: ' + (data.message || 'Error desconocido');
+                clienteValido = false;
+                validarFormulario();
+            }
+        } catch (err) {
+            console.error('Error cliente:', err);
+            msgCliente.className = 'small mb-2 fw-bold text-danger';
+            msgCliente.textContent = '❌ Error de conexión';
+            clienteValido = false;
+            validarFormulario();
+        } finally {
+            btnVerificar.classList.remove('loading');
+            btnVerificar.textContent = '1️⃣ Verificar / Guardar Cliente';
+        }
+    });
+
+    // 2. Auto-guardar Marca
+    let timeout;
+    document.getElementById('marca').addEventListener('input', function(e) {
+        clearTimeout(timeout);
+        const nombre = e.target.value.trim();
+        
+        if(nombre.length > 2) {
+            timeout = setTimeout(async () => {
+                try {
+                    console.log('📤 Enviando marca:', nombre);
+                    
+                    const res = await fetch('/api/marcas', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({ nombre })
+                    });
+                    
+                    const data = await res.json();
+                    console.log('📥 Respuesta marca:', data);
+                    
+                    if(data.success) {
+                        inputMarcaId.value = data.data.id;
+                        marcaValida = true;
+                        
+                        msgMarca.className = 'small mb-2 fw-bold text-success';
+                        msgMarca.textContent = '✓ Marca lista (ID: ' + data.data.id + ')';
+                        validarFormulario();
+                    } else {
+                        msgMarca.className = 'small mb-2 fw-bold text-danger';
+                        msgMarca.textContent = '❌ Error marca';
+                        marcaValida = false;
+                        validarFormulario();
+                    }
+                } catch(err) {
+                    console.error('Error marca:', err);
+                    marcaValida = false;
+                    validarFormulario();
+                }
+            }, 1000);
+        } else {
+            marcaValida = false;
+            validarFormulario();
+        }
+    });
+
+    // 3. Validar formulario antes de enviar
+    function validarFormulario() {
+        console.log('🔍 Validando:', { clienteId: inputClienteId.value, marcaId: inputMarcaId.value, clienteValido, marcaValida });
+        
+        if(clienteValido && marcaValida && inputClienteId.value && inputMarcaId.value) {
+            btnSubmit.disabled = false;
+            btnSubmit.textContent = '2️⃣ Ingresar al Taller';
+            btnSubmit.classList.remove('btn-secondary');
+            btnSubmit.classList.add('btn-success');
+        } else {
+            btnSubmit.disabled = true;
+            btnSubmit.textContent = '⚠️ Complete cliente y marca primero';
+            btnSubmit.classList.remove('btn-success');
+            btnSubmit.classList.add('btn-secondary');
+        }
+    }
+
+    // 4. Prevenir envío si faltan datos
+    formIngreso.addEventListener('submit', function(e) {
+        if(!inputClienteId.value || !inputMarcaId.value) {
+            e.preventDefault();
+            alert('⚠️ Error: Debe verificar el cliente y la marca antes de ingresar el auto.');
+            console.log('🚫 Envío bloqueado - clienteId:', inputClienteId.value, 'marcaId:', inputMarcaId.value);
+            return false;
+        }
+        console.log('✅ Enviando formulario con:', { 
+            clienteId: inputClienteId.value, 
+            marcaId: inputMarcaId.value,
+            placa: this.placa.value 
+        });
+    });
+</script>
+
+</body>
+</html>

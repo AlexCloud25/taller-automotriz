@@ -28,9 +28,11 @@ db.serialize(() => {
         placa TEXT UNIQUE,
         color TEXT,
         anio INTEGER,
+        kilometraje INTEGER DEFAULT 0,
+        fotos TEXT DEFAULT '[]', 
         FOREIGN KEY(cliente_id) REFERENCES clientes(id),
         FOREIGN KEY(marca_id) REFERENCES marcas(id)
-    )`);
+    )`);// Guardaremos rutas como JSON
 
     db.run(`CREATE TABLE IF NOT EXISTS ordenes (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -41,6 +43,15 @@ db.serialize(() => {
         fecha_mantenimiento DATETIME,
         fecha_finalizacion DATETIME,
         costo REAL,
+        FOREIGN KEY(auto_id) REFERENCES autos(id)
+    )`);
+
+    // Si la columna ya existe, ignorar el error
+    db.run(`CREATE TABLE IF NOT EXISTS fotos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        auto_id INTEGER NOT NULL,
+        ruta TEXT NOT NULL,
+        fecha_subida DATETIME DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY(auto_id) REFERENCES autos(id)
     )`);
 });

@@ -5,6 +5,12 @@ const clienteController = require('../controllers/clienteController');
 // GET /api/clientes - Listar todos
 router.get('/', clienteController.getAllClientes);
 
+// 🔍 GET /api/clientes/search - Buscar clientes
+router.get('/search', clienteController.searchClientes);
+
+// 🚗 GET /api/clientes/:cliente_id/autos - Obtener autos del cliente
+router.get('/:cliente_id/autos', clienteController.getAutosByCliente);
+
 // GET /api/clientes/:id - Obtener por ID
 router.get('/:id', clienteController.getClienteById);
 

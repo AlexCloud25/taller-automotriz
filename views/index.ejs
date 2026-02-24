@@ -5,10 +5,86 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Centro Automotriz - Gestión</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
     <style>
+        
         .alerta-mantenimiento { border-left: 5px solid red; background-color: #ffe6e6; }
         .loading { opacity: 0.6; pointer-events: none; }
+        
+        /* Drag & Drop Zone */
+        .drop-zone {
+            border: 2px dashed #007bff;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            background: #f8f9fa;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        .drop-zone:hover, .drop-zone.dragover {
+            background: #e3f2fd;
+            border-color: #0056b3;
+        }
+        .drop-zone i { font-size: 3rem; color: #007bff; }
+        
+        /* Galería de Fotos */
+        .foto-gallery {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .foto-item {
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+            aspect-ratio: 1;
+        }
+        .foto-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .foto-item .delete-btn {
+            position: absolute;
+            top: 5px;
+            right: 5px;
+            background: rgba(255,0,0,0.8);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            width: 25px;
+            height: 25px;
+            cursor: pointer;
+        }
+        
+        /* Modal de Foto Grande */
+        .modal-img {
+            max-width: 100%;
+            max-height: 80vh;
+            object-fit: contain;
+        }
     </style>
+    <style>
+        #searchResults {
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        #searchResults .list-group-item:hover {
+            background-color: #e3f2fd;
+        }
+
+        #clienteSeleccionado {
+            animation: slideIn 0.3s ease-out;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(-10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+</style>
 </head>
 <body class="bg-light">
 
@@ -27,13 +103,31 @@
     <% } %>
 
     <div class="row">
+        <!-- FORMULARIO DE INGRESO -->
         <div class="col-md-4">
             <div class="card shadow">
                 <div class="card-header bg-primary text-white">Ingresar Vehículo</div>
                 <div class="card-body">
                     <form id="formIngreso" action="/ingresar-auto" method="POST">
-                        
                         <!-- CLIENTE -->
+                        <h6>🔍 Buscar Cliente Existente</h6>
+                        <div class="input-group mb-2">
+                            <input type="text" id="searchCliente" class="form-control" placeholder="Buscar por nombre, cédula o celular...">
+                            <button class="btn btn-outline-primary" type="button" onclick="buscarCliente()">
+                                <i class="bi bi-search"></i> Buscar
+                            </button>
+                        </div>
+                        <div id="searchResults" class="mb-3" style="max-height: 200px; overflow-y: auto; display: none;">
+                            <!-- Resultados de búsqueda -->
+                        </div>
+
+                        <div class="alert alert-info" id="clienteSeleccionado" style="display: none;">
+                            <strong>✅ Cliente Seleccionado:</strong>
+                            <span id="clienteSeleccionadoNombre"></span>
+                            <button type="button" class="btn btn-sm btn-outline-danger float-end" onclick="limpiarCliente()">
+                                <i class="bi bi-x"></i> Limpiar
+                            </button>
+                        </div>
                         <h6>Datos del Cliente</h6>
                         <input type="text" id="cedula" class="form-control mb-2" placeholder="Cédula" required>
                         <input type="text" id="nombre" class="form-control mb-2" placeholder="Nombre Completo" required>
@@ -43,7 +137,30 @@
                         </button>
                         <input type="hidden" id="clienteId" name="clienteId">
                         <div id="msgCliente" class="small mb-2 fw-bold"></div>
-
+                        
+                        <!-- Modal para Seleccionar Auto -->
+                        <div class="modal fade" id="selectAutoModal" tabindex="-1">
+                            <div class="modal-dialog modal-lg">
+                                <div class="modal-content">
+                                    <div class="modal-header bg-primary text-white">
+                                        <h5 class="modal-title">🚗 Seleccionar Vehículo del Cliente</h5>
+                                        <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                                    </div>
+                                    <div class="modal-body">
+                                        <div id="autosList" class="list-group">
+                                            <!-- Lista de autos -->
+                                        </div>
+                                    </div>
+                                    <div class="modal-footer">
+                                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+                                        <button type="button" class="btn btn-outline-primary" onclick="nuevoAuto()">
+                                            <i class="bi bi-plus-circle"></i> Registrar Nuevo Auto
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        
                         <!-- AUTO -->
                         <h6>Datos del Auto</h6>
                         <input type="text" id="marca" class="form-control mb-2" placeholder="Marca (Ej: Toyota)" required>
@@ -54,6 +171,27 @@
                         <input type="text" name="color" class="form-control mb-2" placeholder="Color (Opcional)">
                         <input type="number" name="anio" class="form-control mb-2" placeholder="Año (Opcional)">
                         
+                        <!-- KILOMETRAJE -->
+                        <div class="mb-2">
+                            <label class="form-label">📍 Kilometraje</label>
+                            <input type="number" name="kilometraje" class="form-control" placeholder="Ej: 50000" min="0">
+                        </div>
+
+                        <!-- ZONA DE CARGA DE FOTOS -->
+                        <!--<div class="mb-2">
+                            <label class="form-label">📸 Fotos del Vehículo</label>
+                            <div class="drop-zone" id="dropZone">
+                                <i class="bi bi-camera"></i>
+                                <p class="mb-0">Arrastra fotos aquí o haz clic</p>
+                                <small class="text-muted">o usa la cámara 📷</small>
+                            </div>
+                            <input type="file" id="fileInput" accept="image/*" multiple hidden>
+                            <button type="button" id="btnCamera" class="btn btn-sm btn-outline-primary mt-2 w-100">
+                                <i class="bi bi-camera-video"></i> Activar Cámara
+                            </button>
+                            <div class="foto-gallery" id="fotoPreview"></div>
+                        </div>-->
+
                         <!-- SERVICIO -->
                         <h6>Servicio</h6>
                         <textarea name="descripcion" class="form-control mb-2" placeholder="Descripción del problema"></textarea>
@@ -68,6 +206,7 @@
             </div>
         </div>
 
+        <!-- LISTADO -->
         <div class="col-md-8">
             <div class="card shadow">
                 <div class="card-header bg-dark text-white">Estado del Taller</div>
@@ -77,37 +216,70 @@
                             <tr>
                                 <th>Placa</th>
                                 <th>Cliente</th>
+                                <th>KM</th>
                                 <th>Estado</th>
-                                <th>Inicio</th>
+                                <th>Fotos</th>
                                 <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
                             <% if (ordenes && ordenes.length > 0) { 
                                 ordenes.forEach(o => { %>
+                                
+                                <!-- CADA FILA ES INDEPENDIENTE -->
                                 <tr class="<%= (new Date(o.fecha_mantenimiento) <= new Date() && o.estado !== 'Finalizado') ? 'alerta-mantenimiento' : '' %>">
-                                    <td><strong><%= o.placa %></strong><br><small><%= o.marca %></small></td>
-                                    <td><%= o.cliente %><br><small><%= o.descripcion %></small></td>
+                                    <td>
+                                        <strong><%= o.placa %></strong>
+                                        <br><small><%= o.marca %> - <%= o.modelo %></small>
+                                    </td>
+                                    <td>
+                                        <%= o.cliente %>
+                                        <br><small><%= o.descripcion %></small>
+                                    </td>
+                                    <td>
+                                        <% if(o.kilometraje) { %>
+                                            <small class="text-muted">📍 <%= o.kilometraje %> km</small>
+                                        <% } %>
+                                    </td>
                                     <td>
                                         <span class="badge <%= o.estado === 'Finalizado' ? 'bg-success' : (o.estado === 'En Proceso' ? 'bg-warning' : 'bg-info') %>">
                                             <%= o.estado %>
                                         </span>
                                     </td>
-                                    <td><small><%= o.fecha_ingreso %></small></td>
                                     <td>
-                                        <form action="/actualizar-estado/<%= o.id %>" method="POST" class="d-inline">
+
+                                        <button class="btn btn-sm btn-outline-primary" onclick="verFotos(<%= o.auto_id %>)">
+                                            <i class="bi bi-images"></i> Ver
+                                        </button>
+                                    </td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-info" onclick="abrirSubidaFotos(<%= o.auto_id %>, '<%= o.placa %>')">
+                                            <i class="bi bi-camera"></i> Fotos
+                                        </button>
+                                        <!-- FORMULARIO 100% CERRADO ANTES DEL SIGUIENTE -->
+                                        <form action="/actualizar-estado/<%= o.id %>" method="POST" class="d-inline" id="form-estado-<%= o.id %>">
+                                            <input type="hidden" name="estado" id="estado-<%= o.id %>" value="<%= o.estado %>">
                                             <% if(o.estado === 'Ingresado') { %>
-                                                <button name="estado" value="En Proceso" class="btn btn-sm btn-warning">Iniciar</button>
+                                                <button type="button" onclick="cambiarEstado(<%= o.id %>, 'En Proceso')" class="btn btn-sm btn-warning">
+                                                    <i class="bi bi-play"></i> Iniciar
+                                                </button>
                                             <% } else if (o.estado === 'En Proceso') { %>
-                                                <button name="estado" value="Finalizado" class="btn btn-sm btn-success">Finalizar</button>
+                                                <button type="button" onclick="cambiarEstado(<%= o.id %>, 'Finalizado')" class="btn btn-sm btn-success">
+                                                    <i class="bi bi-check-lg"></i> Finalizar
+                                                </button>
                                             <% } else { %>
-                                                <span class="text-muted">OK</span>
+                                                <span class="text-muted"><i class="bi bi-check-circle"></i> OK</span>
                                             <% } %>
                                         </form>
+                                        <!-- FIN DEL FORMULARIO - NO ABRIR OTRO HASTA LA SIGUIENTE FILA -->
                                     </td>
                                 </tr>
-                            <% }); } else { %>
-                                <tr><td colspan="5" class="text-center">No hay vehículos en taller</td></tr>
+                                
+                                <% }); 
+                            } else { %>
+                                <tr>
+                                    <td colspan="6" class="text-center">No hay vehículos en taller</td>
+                                </tr>
                             <% } %>
                         </tbody>
                     </table>
@@ -117,7 +289,365 @@
     </div>
 </div>
 
+<!-- Modal para Ver Fotos -->
+<div class="modal fade" id="fotoModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">📸 Fotos del Vehículo</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="foto-gallery" id="modalFotoGallery"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Foto Grande -->
+<div class="modal fade" id="imgModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-body p-0">
+                <img src="" id="imgFull" class="modal-img">
+            </div>
+            <button type="button" class="btn-close position-absolute top-0 end-0 m-3" data-bs-dismiss="modal"></button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal para Subir Fotos -->
+<div class="modal fade" id="uploadFotoModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">📸 Subir Fotos - <span id="modalPlaca"></span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="uploadAutoId">
+                <div class="mb-3">
+                    <label class="form-label">Seleccionar Imágenes</label>
+                    <input type="file" class="form-control" id="uploadFileInput" accept="image/*" multiple>
+                </div>
+                <div id="uploadPreview" class="foto-gallery"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+                <button type="button" class="btn btn-primary" onclick="subirFotos()">Subir Fotos</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+
 <script>
+    // --- 2. LÓGICA DE CLIENTES ---
+
+    const inputBuscador = document.getElementById('buscadorCliente');
+    const areaNuevo = document.getElementById('areaNuevoCliente');
+    const mensajeBusqueda = document.getElementById('mensajeBusqueda');
+    const inputIdCliente = document.getElementById('clienteSeleccionadoId');
+
+    // Evento al escribir en el buscador
+    inputBuscador.addEventListener('input', function() {
+        const valor = this.value.toLowerCase();
+        const clientes = JSON.parse(localStorage.getItem('clientes'));
+        
+        // Si el campo está vacío, ocultamos todo
+        if(valor === "") {
+            areaNuevo.classList.add('hidden');
+            mensajeBusqueda.classList.add('hidden');
+            inputIdCliente.value = "";
+            return;
+        }
+
+        // Buscar coincidencia
+        const encontrado = clientes.find(c => 
+            c.nombre.toLowerCase().includes(valor) || 
+            c.cedula.includes(valor)
+        );
+
+        if (encontrado) {
+            // Cliente existe
+            areaNuevo.classList.add('hidden');
+            mensajeBusqueda.classList.add('hidden');
+            inputBuscador.classList.remove('is-invalid');
+            inputBuscador.classList.add('is-valid');
+            inputIdCliente.value = encontrado.id; // Guardamos el ID
+            console.log("Cliente ID seleccionado:", encontrado.id);
+        } else {
+            // Cliente no existe, mostramos formulario
+            areaNuevo.classList.remove('hidden');
+            mensajeBusqueda.classList.remove('hidden');
+            inputBuscador.classList.remove('is-valid');
+            inputBuscador.classList.add('is-invalid');
+            inputIdCliente.value = "";
+        }
+    });
+
+    // Función para abrir modal de subida
+    function abrirSubidaFotos(auto_id, placa) {
+        document.getElementById('uploadAutoId').value = auto_id;
+        document.getElementById('modalPlaca').textContent = placa;
+        document.getElementById('uploadPreview').innerHTML = '';
+        new bootstrap.Modal(document.getElementById('uploadFotoModal')).show();
+    }
+
+    // Preview de fotos antes de subir
+    document.getElementById('uploadFileInput').addEventListener('change', function(e) {
+        const preview = document.getElementById('uploadPreview');
+        preview.innerHTML = '';
+        Array.from(e.target.files).forEach(file => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const div = document.createElement('div');
+                div.className = 'foto-item';
+                div.innerHTML = `<img src="${e.target.result}" alt="Preview">`;
+                preview.appendChild(div);
+            };
+            reader.readAsDataURL(file);
+        });
+    });
+
+    // Subir fotos al servidor
+    async function subirFotos() {
+        const auto_id = document.getElementById('uploadAutoId').value;
+        const files = document.getElementById('uploadFileInput').files;
+        
+        if (files.length === 0) {
+            alert('⚠️ Selecciona al menos una foto');
+            return;
+        }
+        
+        const formData = new FormData();
+        formData.append('auto_id', auto_id);
+        
+        for (let i = 0; i < files.length; i++) {
+            formData.append('foto', files[i]);
+        }
+        
+        try {
+            const res = await fetch('/api/fotos/upload', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await res.json();
+            
+            if (data.success) {
+                alert('✅ Fotos subidas exitosamente');
+                location.reload(); // Recargar para ver las fotos
+            } else {
+                alert('❌ Error: ' + data.message);
+            }
+        } catch (err) {
+            alert('❌ Error de conexión');
+            console.error(err);
+        }
+    }
+</script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+    // ============================================
+    // BUSCADOR DE CLIENTES
+    // ============================================
+
+    let timeoutBusqueda;
+    const searchInput = document.getElementById('searchCliente');
+    const searchResults = document.getElementById('searchResults');
+
+    // Búsqueda en tiempo real
+    searchInput.addEventListener('input', function(e) {
+        clearTimeout(timeoutBusqueda);
+        const query = e.target.value.trim();
+        
+        if (query.length >= 2) {
+            timeoutBusqueda = setTimeout(() => buscarCliente(query), 500);
+        } else {
+            searchResults.style.display = 'none';
+        }
+    });
+
+    // Función para buscar clientes
+    async function buscarCliente(query = null) {
+        const searchTerm = query || searchInput.value.trim();
+        
+        if (searchTerm.length < 2) {
+            searchResults.style.display = 'none';
+            return;
+        }
+        
+        try {
+            const res = await fetch(`/api/clientes/search?query=${encodeURIComponent(searchTerm)}`);
+            const data = await res.json();
+            
+            if (data.success && data.data.length > 0) {
+                searchResults.innerHTML = data.data.map(cliente => `
+                    <div class="list-group-item list-group-item-action" 
+                        style="cursor: pointer;"
+                        onclick="seleccionarCliente(${cliente.id}, '${cliente.nombre}', '${cliente.cedula}', '${cliente.telefono}')">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">👤 ${cliente.nombre}</h6>
+                            <small>${cliente.cedula}</small>
+                        </div>
+                        <p class="mb-1"><small>📱 ${cliente.telefono || 'Sin teléfono'}</small></p>
+                    </div>
+                `).join('');
+                searchResults.style.display = 'block';
+            } else {
+                searchResults.innerHTML = '<div class="p-3 text-muted">No se encontraron clientes</div>';
+                searchResults.style.display = 'block';
+            }
+        } catch (err) {
+            console.error('Error en búsqueda:', err);
+            searchResults.innerHTML = '<div class="p-3 text-danger">Error en la búsqueda</div>';
+            searchResults.style.display = 'block';
+        }
+    }
+
+    // ============================================
+    // SELECCIONAR CLIENTE
+    // ============================================
+
+    async function seleccionarCliente(id, nombre, cedula, telefono) {
+        // Ocultar resultados
+        searchResults.style.display = 'none';
+        searchInput.value = '';
+        
+        // Mostrar cliente seleccionado
+        document.getElementById('clienteSeleccionado').style.display = 'block';
+        document.getElementById('clienteSeleccionadoNombre').textContent = nombre;
+        
+        // Llenar campos del cliente
+        document.getElementById('clienteId').value = id;
+        document.getElementById('nombre').value = nombre;
+        document.getElementById('cedula').value = cedula;
+        document.getElementById('telefono').value = telefono;
+        
+        // Marcar cliente como válido
+        clienteValido = true;
+        document.getElementById('msgCliente').className = 'small mb-2 fw-bold text-success';
+        document.getElementById('msgCliente').textContent = '✓ Cliente seleccionado de la base de datos';
+        
+        // Mostrar modal de autos
+        await mostrarAutosDelCliente(id);
+        
+        validarFormulario();
+    }
+
+    // ============================================
+    // MOSTRAR AUTOS DEL CLIENTE
+    // ============================================
+
+    async function mostrarAutosDelCliente(cliente_id) {
+        const modal = new bootstrap.Modal(document.getElementById('selectAutoModal'));
+        const autosList = document.getElementById('autosList');
+        autosList.innerHTML = '<div class="text-center p-4"><div class="spinner-border text-primary"></div><p>Cargando autos...</p></div>';
+        
+        modal.show();
+        
+        try {
+            const res = await fetch(`/api/clientes/${cliente_id}/autos`);
+            const data = await res.json();
+            
+            if (data.success && data.data.length > 0) {
+                autosList.innerHTML = data.data.map(auto => `
+                    <div class="list-group-item list-group-item-action" 
+                        style="cursor: pointer;"
+                        onclick="seleccionarAuto(${auto.id}, '${auto.marca}', '${auto.modelo}', '${auto.placa}', ${auto.kilometraje || 0})">
+                        <div class="d-flex w-100 justify-content-between">
+                            <h6 class="mb-1">🚗 ${auto.marca} ${auto.modelo}</h6>
+                            <span class="badge ${auto.ultimo_estado === 'Finalizado' ? 'bg-success' : (auto.ultimo_estado === 'En Proceso' ? 'bg-warning' : 'bg-info')}">
+                                ${auto.ultimo_estado || 'Sin órdenes'}
+                            </span>
+                        </div>
+                        <p class="mb-1">
+                            <small>📋 Placa: <strong>${auto.placa}</strong></small><br>
+                            <small>📍 Kilometraje: ${auto.kilometraje || 0} km</small>
+                        </p>
+                    </div>
+                `).join('');
+            } else {
+                autosList.innerHTML = `
+                    <div class="text-center p-4">
+                        <i class="bi bi-car-front" style="font-size: 3rem; color: #ccc;"></i>
+                        <p class="mt-3">Este cliente no tiene autos registrados</p>
+                        <button class="btn btn-primary" onclick="nuevoAuto()">
+                            <i class="bi bi-plus-circle"></i> Registrar Nuevo Auto
+                        </button>
+                    </div>
+                `;
+            }
+        } catch (err) {
+            autosList.innerHTML = '<div class="text-danger p-3">Error al cargar autos</div>';
+        }
+    }
+
+    // ============================================
+    // SELECCIONAR AUTO
+    // ============================================
+
+    function seleccionarAuto(auto_id, marca, modelo, placa, kilometraje) {
+        // Llenar campos del auto
+        document.getElementById('marca').value = marca;
+        document.getElementById('modelo').value = modelo;
+        document.getElementById('placa').value = placa;
+        document.getElementById('kilometraje').value = kilometraje;
+        
+        // Para marca, necesitamos obtener o crear el ID
+        // Opción simple: usar el nombre para que se auto-genere el ID
+        document.getElementById('marca').dispatchEvent(new Event('input'));
+        
+        // Cerrar modal
+        bootstrap.Modal.getInstance(document.getElementById('selectAutoModal')).hide();
+        
+        // Mensaje de confirmación
+        document.getElementById('msgMarca').className = 'small mb-2 fw-bold text-success';
+        document.getElementById('msgMarca').textContent = '✓ Auto seleccionado del historial';
+        
+        validarFormulario();
+    }
+
+    // ============================================
+    // NUEVO AUTO
+    // ============================================
+
+    function nuevoAuto() {
+        bootstrap.Modal.getInstance(document.getElementById('selectAutoModal')).hide();
+        document.getElementById('marca').value = '';
+        document.getElementById('modelo').value = '';
+        document.getElementById('placa').value = '';
+        document.getElementById('kilometraje').value = '';
+        document.getElementById('marca').focus();
+    }
+
+    // ============================================
+    // LIMPIAR CLIENTE
+    // ============================================
+
+    function limpiarCliente() {
+        document.getElementById('clienteSeleccionado').style.display = 'none';
+        document.getElementById('searchCliente').value = '';
+        document.getElementById('clienteId').value = '';
+        document.getElementById('nombre').value = '';
+        document.getElementById('cedula').value = '';
+        document.getElementById('telefono').value = '';
+        document.getElementById('marca').value = '';
+        document.getElementById('modelo').value = '';
+        document.getElementById('placa').value = '';
+        document.getElementById('kilometraje').value = '';
+        document.getElementById('msgCliente').textContent = '';
+        document.getElementById('msgMarca').textContent = '';
+        
+        clienteValido = false;
+        marcaValida = false;
+        validarFormulario();
+    }
+
     const btnVerificar = document.getElementById('btnVerificarCliente');
     const btnSubmit = document.getElementById('btnSubmit');
     const inputClienteId = document.getElementById('clienteId');
@@ -125,11 +655,16 @@
     const msgCliente = document.getElementById('msgCliente');
     const msgMarca = document.getElementById('msgMarca');
     const formIngreso = document.getElementById('formIngreso');
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const btnCamera = document.getElementById('btnCamera');
+    const fotoPreview = document.getElementById('fotoPreview');
 
     let clienteValido = false;
     let marcaValida = false;
+    let fotosSubidas = [];
 
-    // 1. Verificar Cliente
+    // === CLIENTE ===
     btnVerificar.addEventListener('click', async () => {
         const cedula = document.getElementById('cedula').value.trim();
         const nombre = document.getElementById('nombre').value.trim();
@@ -145,8 +680,6 @@
         btnVerificar.textContent = '⏳ Procesando...';
         
         try {
-            console.log('📤 Enviando cliente:', { cedula, nombre, telefono });
-            
             const res = await fetch('/api/clientes', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
@@ -154,7 +687,6 @@
             });
             
             const data = await res.json();
-            console.log('📥 Respuesta cliente:', data);
             
             if(data.success || data.existe !== undefined) {
                 const id = data.cliente ? data.cliente.id : (data.data ? data.data.id : null);
@@ -164,15 +696,8 @@
                 msgCliente.className = 'small mb-2 fw-bold text-success';
                 msgCliente.textContent = '✓ Cliente listo (ID: ' + id + ')';
                 validarFormulario();
-            } else {
-                msgCliente.className = 'small mb-2 fw-bold text-danger';
-                msgCliente.textContent = '❌ Error: ' + (data.message || 'Error desconocido');
-                clienteValido = false;
-                validarFormulario();
             }
         } catch (err) {
-            console.error('Error cliente:', err);
-            msgCliente.className = 'small mb-2 fw-bold text-danger';
             msgCliente.textContent = '❌ Error de conexión';
             clienteValido = false;
             validarFormulario();
@@ -182,7 +707,7 @@
         }
     });
 
-    // 2. Auto-guardar Marca
+    // === MARCA ===
     let timeout;
     document.getElementById('marca').addEventListener('input', function(e) {
         clearTimeout(timeout);
@@ -191,8 +716,6 @@
         if(nombre.length > 2) {
             timeout = setTimeout(async () => {
                 try {
-                    console.log('📤 Enviando marca:', nombre);
-                    
                     const res = await fetch('/api/marcas', {
                         method: 'POST',
                         headers: {'Content-Type': 'application/json'},
@@ -200,7 +723,6 @@
                     });
                     
                     const data = await res.json();
-                    console.log('📥 Respuesta marca:', data);
                     
                     if(data.success) {
                         inputMarcaId.value = data.data.id;
@@ -209,55 +731,166 @@
                         msgMarca.className = 'small mb-2 fw-bold text-success';
                         msgMarca.textContent = '✓ Marca lista (ID: ' + data.data.id + ')';
                         validarFormulario();
-                    } else {
-                        msgMarca.className = 'small mb-2 fw-bold text-danger';
-                        msgMarca.textContent = '❌ Error marca';
-                        marcaValida = false;
-                        validarFormulario();
                     }
                 } catch(err) {
-                    console.error('Error marca:', err);
                     marcaValida = false;
                     validarFormulario();
                 }
             }, 1000);
-        } else {
-            marcaValida = false;
-            validarFormulario();
         }
     });
 
-    // 3. Validar formulario antes de enviar
+    // === DRAG & DROP ===
+    dropZone.addEventListener('click', () => fileInput.click());
+    
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+    
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('dragover');
+    });
+    
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        handleFiles(e.dataTransfer.files);
+    });
+    
+    fileInput.addEventListener('change', (e) => {
+        handleFiles(e.target.files);
+    });
+
+    // === CÁMARA ===
+    btnCamera.addEventListener('click', () => {
+        fileInput.setAttribute('capture', 'environment');
+        fileInput.click();
+    });
+
+    // === MANEJO DE ARCHIVOS ===
+    function handleFiles(files) {
+        Array.from(files).forEach(file => {
+            if (!file.type.startsWith('image/')) return;
+            
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                const div = document.createElement('div');
+                div.className = 'foto-item';
+                div.innerHTML = `
+                    <img src="${e.target.result}" alt="Preview">
+                    <button type="button" class="delete-btn" onclick="this.parentElement.remove()">×</button>
+                `;
+                fotoPreview.appendChild(div);
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+
+    // === VALIDAR FORMULARIO ===
     function validarFormulario() {
-        console.log('🔍 Validando:', { clienteId: inputClienteId.value, marcaId: inputMarcaId.value, clienteValido, marcaValida });
-        
         if(clienteValido && marcaValida && inputClienteId.value && inputMarcaId.value) {
             btnSubmit.disabled = false;
             btnSubmit.textContent = '2️⃣ Ingresar al Taller';
-            btnSubmit.classList.remove('btn-secondary');
-            btnSubmit.classList.add('btn-success');
         } else {
             btnSubmit.disabled = true;
             btnSubmit.textContent = '⚠️ Complete cliente y marca primero';
-            btnSubmit.classList.remove('btn-success');
-            btnSubmit.classList.add('btn-secondary');
         }
     }
 
-    // 4. Prevenir envío si faltan datos
-    formIngreso.addEventListener('submit', function(e) {
-        if(!inputClienteId.value || !inputMarcaId.value) {
-            e.preventDefault();
-            alert('⚠️ Error: Debe verificar el cliente y la marca antes de ingresar el auto.');
-            console.log('🚫 Envío bloqueado - clienteId:', inputClienteId.value, 'marcaId:', inputMarcaId.value);
-            return false;
+    // === VER FOTOS (MODAL) ===
+    async function verFotos(auto_id) {
+        const modal = new bootstrap.Modal(document.getElementById('fotoModal'));
+        const gallery = document.getElementById('modalFotoGallery');
+        gallery.innerHTML = '<div class="text-center">Cargando...</div>';
+        
+        try {
+            const res = await fetch(`/api/fotos/auto/${auto_id}`);
+            const data = await res.json();
+            
+            if(data.success && data.data.length > 0) {
+                gallery.innerHTML = data.data.map(foto => `
+                    <div class="foto-item" onclick="verImagen('${foto.ruta}')">
+                        <img src="${foto.ruta}" alt="Foto">
+                    </div>
+                `).join('');
+            } else {
+                gallery.innerHTML = '<p class="text-center">No hay fotos</p>';
+            }
+        } catch(err) {
+            gallery.innerHTML = '<p class="text-danger">Error al cargar</p>';
         }
-        console.log('✅ Enviando formulario con:', { 
-            clienteId: inputClienteId.value, 
-            marcaId: inputMarcaId.value,
-            placa: this.placa.value 
+        
+        modal.show();
+    }
+
+    // === VER IMAGEN GRANDE ===
+    function verImagen(ruta) {
+        document.getElementById('imgFull').src = ruta;
+        new bootstrap.Modal(document.getElementById('imgModal')).show();
+    }
+</script>
+<script>
+    // Prevenir envío múltiple de formularios
+    document.querySelectorAll('form[action^="/actualizar-estado/"]').forEach(form => {
+        form.addEventListener('submit', function(e) {
+            const submitBtn = this.querySelector('button[type="submit"]');
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.innerHTML = '<i class="bi bi-hourglass-split"></i> Procesando...';
+            }
+            
+            // Logging para depuración
+            const actionUrl = this.action;
+            const estadoValue = this.querySelector('button[name="estado"]')?.value;
+            const ordenId = this.querySelector('input[name="ordenId"]')?.value;
+            
+            console.log('📤 Enviando formulario:', {
+                url: actionUrl,
+                estado: estadoValue,
+                ordenId: ordenId
+            });
         });
     });
+</script>
+<script>
+// Función para cambiar estado de forma controlada
+function cambiarEstado(ordenId, nuevoEstado) {
+    // Confirmación antes de finalizar
+    if (nuevoEstado === 'Finalizado') {
+        if (!confirm('¿Estás seguro de marcar esta orden como FINALIZADA?')) {
+            return;
+        }
+    }
+    
+    // Actualizar el input hidden con el nuevo estado
+    document.getElementById(`estado-${ordenId}`).value = nuevoEstado;
+    
+    // Enviar el formulario
+    const form = document.getElementById(`form-estado-${ordenId}`);
+    form.submit();
+    
+    // Logging para depuración
+    console.log('📤 Cambiando estado:', {
+        ordenId: ordenId,
+        estado: nuevoEstado,
+        formAction: form.action
+    });
+}
+
+// Prevenir envío múltiple
+document.querySelectorAll('form[id^="form-estado-"]').forEach(form => {
+    form.addEventListener('submit', function(e) {
+        const estadoValue = this.querySelector('input[name="estado"]')?.value;
+        console.log('📥 Formulario enviando estado:', estadoValue);
+        
+        if (!estadoValue) {
+            e.preventDefault();
+            alert('⚠️ Error: No se detectó el estado. Inténtalo de nuevo.');
+            return false;
+        }
+    });
+});
 </script>
 
 </body>

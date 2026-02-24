@@ -101,3 +101,47 @@ exports.deleteCliente = (req, res) => {
         });
     });
 };
+
+// ✅ Buscar cliente por nombre, cédula o teléfono
+exports.searchClientes = (req, res) => {
+    const { query } = req.query;
+    
+    if (!query || query.trim().length < 2) {
+        return res.json({ success: true, data: [] });
+    }
+    
+    const searchTerm = `%${query.trim()}%`;
+    
+    const sql = `
+        SELECT * FROM clientes 
+        WHERE nombre LIKE ? 
+           OR cedula LIKE ? 
+           OR telefono LIKE ?
+        ORDER BY nombre ASC
+        LIMIT 10
+    `;
+    
+    db.all(sql, [searchTerm, searchTerm, searchTerm], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ success: true, data: rows });
+    });
+};
+
+// ✅ Obtener autos de un cliente
+exports.getAutosByCliente = (req, res) => {
+    const { cliente_id } = req.params;
+    
+    const sql = `
+        SELECT a.*, m.nombre as marca, 
+               (SELECT estado FROM ordenes WHERE auto_id = a.id ORDER BY fecha_ingreso DESC LIMIT 1) as ultimo_estado
+        FROM autos a
+        JOIN marcas m ON a.marca_id = m.id
+        WHERE a.cliente_id = ?
+        ORDER BY a.id DESC
+    `;
+    
+    db.all(sql, [cliente_id], (err, rows) => {
+        if (err) return res.status(500).json({ error: err.message });
+        res.json({ success: true, data: rows });
+    });
+};
